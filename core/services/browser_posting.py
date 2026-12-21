@@ -13,6 +13,8 @@ from core.services.x_response_parser import interpret_create_tweet_response
 logger = logging.getLogger(__name__)
 
 POST_BUTTON_SELECTORS = [
+    '[role="dialog"] button:has-text("Post")',
+    '[role="dialog"] button:has-text("Publicar")',
     '[data-testid="tweetButtonInline"]',
     '[data-testid="tweetButton"]',
     'button:has-text("Post")',
@@ -67,6 +69,7 @@ def execute_browser_post(account: PostingAccount, content: str) -> tuple[bool, s
             context = browser.new_context(**context_kwargs)
             context.add_init_script(STEALTH_INIT_SCRIPT)
             page = context.new_page()
+            _mask_headless_user_agent(context, page, browser.version)
             page.set_default_timeout(timeout_ms)
             trace_started = False
 
@@ -147,6 +150,7 @@ def _submit_tweet(page, content: str, *, timeout_ms: int) -> tuple[bool, str, di
     page.goto('https://x.com/compose/post', wait_until='domcontentloaded')
 
     editor = page.locator(
+        '[role="dialog"] textarea, '
         '[data-testid="tweetTextarea_0"], div[role="textbox"][contenteditable="true"]'
     ).first
     editor.wait_for(state='visible')
@@ -294,6 +298,31 @@ def _launch_browser(playwright, *, headless: bool, slow_mo: int, channel: str):
         logger.info('Launching browser with channel=%s', channel)
 
     return playwright.chromium.launch(**launch_kwargs)
+
+
+def _mask_headless_user_agent(context, page, version: str):
+    # X answers 403 with an empty page to "HeadlessChrome", both in the User-Agent and in the
+    # sec-ch-ua client hints, so both are replaced with a regular Chrome's (CDP sets both at once).
+    major = version.split('.')[0]
+    context.new_cdp_session(page).send('Emulation.setUserAgentOverride', {
+        'userAgent': (
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) '
+            f'Chrome/{major}.0.0.0 Safari/537.36'
+        ),
+        'userAgentMetadata': {
+            'brands': [
+                {'brand': 'Chromium', 'version': major},
+                {'brand': 'Google Chrome', 'version': major},
+                {'brand': 'Not=A?Brand', 'version': '24'},
+            ],
+            'fullVersion': version,
+            'platform': 'Linux',
+            'platformVersion': '',
+            'architecture': 'x86',
+            'model': '',
+            'mobile': False,
+        },
+    })
 
 
 def _capture_debug_artifacts(context, page, *, label: str, trace_started: bool) -> dict:

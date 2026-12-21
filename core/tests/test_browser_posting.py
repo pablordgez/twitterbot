@@ -108,3 +108,18 @@ class BrowserPostingTests(TestCase):
         self.assertIs(response, page.response)
         self.assertTrue(enabled.clicked)
         self.assertEqual(page.keyboard.presses, ['Control+Enter'])
+
+    def test_mask_headless_user_agent_hides_headless_in_ua_and_client_hints(self):
+        sent = []
+        session = SimpleNamespace(send=lambda method, params: sent.append((method, params)))
+        context = SimpleNamespace(new_cdp_session=lambda page: session)
+
+        browser_posting._mask_headless_user_agent(context, object(), '140.0.7339.16')
+
+        method, params = sent[0]
+        brands = [b['brand'] for b in params['userAgentMetadata']['brands']]
+        self.assertEqual(method, 'Emulation.setUserAgentOverride')
+        self.assertIn('Chrome/140.0.0.0', params['userAgent'])
+        self.assertNotIn('Headless', params['userAgent'])
+        self.assertNotIn('HeadlessChrome', brands)
+        self.assertIn('Google Chrome', brands)
