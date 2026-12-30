@@ -31,6 +31,7 @@ class FullIntegrationTests(TestCase):
         # 3. Create Account
         response = client.post(reverse('core:account_create'), {
             'name': 'Test Integration Account',
+            'auth_mode': 'request',
             'is_active': True,
             'notification_mode': 'every_failure'
         })
